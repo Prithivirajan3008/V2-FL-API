@@ -123,7 +123,7 @@ router.post('/heartbeat', requireDevice, async (req, res) => {
 
 // Device pushes a live event (call state, camera state, ...).
 router.post('/event', requireDevice, async (req, res) => {
-  const allowed = ['call.state', 'camera.state'];
+  const allowed = ['call.state', 'call.audio', 'camera.state'];
   const type = String(req.body.type || '');
   if (!allowed.includes(type)) return res.status(400).json({ error: 'Unknown event type' });
   broadcastToUser(String(req.device.owner), {

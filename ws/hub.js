@@ -128,7 +128,7 @@ function attachWebSocket(server) {
         const msg = JSON.parse(raw.toString());
         // Phone events (call state, camera state) go straight to the owner's dashboards.
         if (ws.role === 'device' && msg && typeof msg.type === 'string') {
-          const allowed = ['call.state', 'camera.state', 'device.event'];
+          const allowed = ['call.state', 'call.audio', 'camera.state', 'device.event'];
           if (allowed.includes(msg.type)) {
             broadcastToUser(ws.ownerId, { ...msg, deviceId: ws.deviceId });
           }
