@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const Device = require('../models/Device');
 const LocationPing = require('../models/LocationPing');
 const { requireUser, requireDevice, requireActiveDevice } = require('../middleware/auth');
-const { broadcastToUser } = require('../ws/hub');
+const { broadcastToUser, takePendingDeviceCommands } = require('../ws/hub');
 
 const router = express.Router();
 
@@ -79,7 +79,8 @@ router.post('/heartbeat', requireDevice, async (req, res) => {
     });
   }
 
-  res.json({ ok: true, active: device.active });
+  const commands = takePendingDeviceCommands(String(device._id));
+  res.json({ ok: true, active: device.active, commands });
 });
 
 // ---------- Location ----------

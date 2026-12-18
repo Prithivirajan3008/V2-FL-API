@@ -17,6 +17,14 @@ router.post('/', requireActiveDevice, upload.single('photo'), async (req, res, n
   try {
     if (!req.file) return res.status(400).json({ error: 'photo file required' });
 
+    const takenAt = req.body.takenAt ? new Date(req.body.takenAt) : new Date();
+    const existing = await Photo.findOne({
+      device: req.device._id,
+      filename: req.file.originalname,
+      takenAt,
+    });
+    if (existing) return res.json({ ok: true, duplicate: true, photo: existing });
+
     const bucket = getBucket();
     const gridFsId = new mongoose.Types.ObjectId();
     const uploadStream = bucket.openUploadStreamWithId(
@@ -33,7 +41,7 @@ router.post('/', requireActiveDevice, upload.single('photo'), async (req, res, n
           filename: req.file.originalname,
           mimeType: req.file.mimetype,
           sizeBytes: req.file.size,
-          takenAt: req.body.takenAt ? new Date(req.body.takenAt) : new Date(),
+          takenAt,
           gridFsId,
         });
         res.status(201).json({ ok: true, photo });

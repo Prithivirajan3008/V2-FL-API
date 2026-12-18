@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const Device = require('../models/Device');
 const { requireUser, requireDevice } = require('../middleware/auth');
-const { sendToDevice, broadcastToUser } = require('../ws/hub');
+const { sendToDevice, queueDeviceCommand, broadcastToUser } = require('../ws/hub');
 
 const router = express.Router();
 const upload = multer({
@@ -118,28 +118,39 @@ router.get('/download-result/:ticket', requireUser, async (req, res) => {
   res.send(f.buffer);
 });
 
+const OFFLINE_STALE_MS = 45_000;
+
 function requestFromDevice(device, type, data, timeoutMs) {
   return new Promise((resolve, reject) => {
     const requestId = newRequestId();
+    const payload = { type, requestId, ...data };
+    const deviceId = String(device._id);
+    const sent = sendToDevice(deviceId, payload);
+
+    if (!sent) {
+      // The control socket is down. If the phone sent a heartbeat recently,
+      // queue the command for the next heartbeat instead of failing at once.
+      const lastSeen = device.lastSeenAt ? new Date(device.lastSeenAt).getTime() : 0;
+      if (!lastSeen || Date.now() - lastSeen > OFFLINE_STALE_MS) {
+        const err = new Error('Device is offline. Open the app on the phone and try again.');
+        err.status = 503;
+        reject(err);
+        return;
+      }
+    }
+
     const timer = setTimeout(() => {
       pending.delete(requestId);
       reject(new Error(`Device timeout after ${timeoutMs}ms`));
     }, timeoutMs);
 
-    const sent = sendToDevice(String(device._id), { type, requestId, ...data });
-    if (!sent) {
-      clearTimeout(timer);
-      const err = new Error('Device is offline. Open the app on the phone and try again.');
-      err.status = 503;
-      reject(err);
-      return;
-    }
-
     pending.set(requestId, { resolve, reject, timer });
+
+    if (!sent) queueDeviceCommand(deviceId, payload);
 
     broadcastToUser(String(device.owner), {
       type: 'fs.request.sent',
-      deviceId: String(device._id),
+      deviceId,
       requestId,
       kind: type,
     });
