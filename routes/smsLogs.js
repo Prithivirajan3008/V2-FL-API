@@ -45,7 +45,7 @@ router.post('/', requireActiveDevice, async (req, res, next) => {
       }
     }
 
-    broadcastToUser(String(req.device.owner), {
+    if (inserted > 0) broadcastToUser(String(req.device.owner), {
       type: 'device.smsLogs',
       deviceId: String(req.device._id),
       received: items.length,

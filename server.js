@@ -12,7 +12,9 @@ const authRoutes = require('./routes/auth');
 const deviceRoutes = require('./routes/devices');
 const callLogRoutes = require('./routes/callLogs');
 const smsLogRoutes = require('./routes/smsLogs');
+const notificationRoutes = require('./routes/notifications');
 const fsRoutes = require('./routes/fs');
+const cameraRoutes = require('./routes/camera');
 const callRecordingRoutes = require('./routes/callRecordings');
 
 const app = express();
@@ -24,8 +26,10 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 
 // fs first so /:id-style device routes can't shadow it
 app.use('/api/devices/fs', fsRoutes);
+app.use('/api/devices/camera', cameraRoutes);
 app.use('/api/devices/call-logs', callLogRoutes);
 app.use('/api/devices/sms-logs', smsLogRoutes);
+app.use('/api/devices/notifications', notificationRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/devices/call-recordings', callRecordingRoutes);
 app.use('/api/photos', require('./routes/photos'));

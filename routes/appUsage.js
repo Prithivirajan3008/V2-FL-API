@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const AppUsage = require('../models/AppUsage');
 const Device = require('../models/Device');
 const { requireUser, requireActiveDevice } = require('../middleware/auth');
+const { broadcastToUser } = require('../ws/hub');
 const router = express.Router();
 
 router.post('/', requireActiveDevice, async (req, res) => {
@@ -14,6 +15,11 @@ router.post('/', requireActiveDevice, async (req, res) => {
     { $set: { items } },
     { upsert: true }
   );
+  broadcastToUser(String(req.device.owner), {
+    type: 'device.appUsage',
+    deviceId: String(req.device._id),
+    date,
+  });
   res.status(201).json({ ok: true });
 });
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const Device = require('../models/Device');
+const User = require('../models/User');
 const LocationPing = require('../models/LocationPing');
 const { requireUser, requireDevice, requireActiveDevice } = require('../middleware/auth');
 const { broadcastToUser, takePendingDeviceCommands } = require('../ws/hub');
@@ -51,6 +52,43 @@ router.delete('/:id', requireUser, async (req, res) => {
 
 // ---------- Device side ----------
 
+// Pair a phone with its device name (label) and the owner's account password.
+// The device must already be created on the dashboard.
+router.post('/pair', async (req, res) => {
+  try {
+    const label = String(req.body.label || '').trim();
+    const password = String(req.body.password || '');
+    if (!label || !password) {
+      return res.status(400).json({ error: 'Device name and password are required.' });
+    }
+    const safe = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const devices = await Device.find({ label: new RegExp(`^${safe}$`, 'i') }).sort({ createdAt: 1 });
+    if (!devices.length) {
+      return res.status(404).json({ error: 'No device with this name. Create it on the dashboard first.' });
+    }
+    const users = new Map();
+    for (const device of devices) {
+      const uid = String(device.owner);
+      if (!users.has(uid)) users.set(uid, await User.findById(device.owner));
+      const user = users.get(uid);
+      if (!user) continue;
+      const ok = await user.checkPassword(password);
+      if (ok) {
+        return res.json({
+          ok: true,
+          deviceKey: device.deviceKey,
+          deviceId: String(device._id),
+          label: device.label,
+          active: device.active,
+        });
+      }
+    }
+    return res.status(401).json({ error: 'Wrong device name or password.' });
+  } catch (e) {
+    res.status(500).json({ error: 'Pairing failed' });
+  }
+});
+
 router.post('/heartbeat', requireDevice, async (req, res) => {
   const { model, appVersion, gpsEnabled, internetConnected } = req.body;
   const device = req.device;
@@ -81,6 +119,19 @@ router.post('/heartbeat', requireDevice, async (req, res) => {
 
   const commands = takePendingDeviceCommands(String(device._id));
   res.json({ ok: true, active: device.active, commands });
+});
+
+// Device pushes a live event (call state, camera state, ...).
+router.post('/event', requireDevice, async (req, res) => {
+  const allowed = ['call.state', 'camera.state'];
+  const type = String(req.body.type || '');
+  if (!allowed.includes(type)) return res.status(400).json({ error: 'Unknown event type' });
+  broadcastToUser(String(req.device.owner), {
+    ...req.body,
+    type,
+    deviceId: String(req.device._id),
+  });
+  res.json({ ok: true });
 });
 
 // ---------- Location ----------

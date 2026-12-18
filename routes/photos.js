@@ -5,6 +5,7 @@ const Photo = require('../models/Photo');
 const Device = require('../models/Device');
 const { requireUser, requireActiveDevice } = require('../middleware/auth');
 const { getBucket } = require('../config/gridfs');
+const { broadcastToUser } = require('../ws/hub');
 
 const router = express.Router();
 const upload = multer({
@@ -44,6 +45,11 @@ router.post('/', requireActiveDevice, upload.single('photo'), async (req, res, n
           takenAt,
           gridFsId,
         });
+        broadcastToUser(String(req.device.owner), {
+          type: 'device.photo',
+          deviceId: String(req.device._id),
+          photo: photo.toObject(),
+        });
         res.status(201).json({ ok: true, photo });
       } catch (e) {
         next(e);
@@ -68,8 +74,9 @@ router.get('/:deviceId', requireUser, async (req, res) => {
   const rows = await Photo.find({ device: device._id })
     .sort({ takenAt: -1 })
     .skip((page - 1) * limit)
-    .limit(limit);
-  res.json({ photos: rows });
+    .limit(limit + 1);
+  const hasMore = rows.length > limit;
+  res.json({ photos: hasMore ? rows.slice(0, limit) : rows, page, limit, hasMore });
 });
 
 // Dashboard: stream / download a photo file
