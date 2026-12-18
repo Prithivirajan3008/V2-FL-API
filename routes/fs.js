@@ -85,7 +85,7 @@ router.post('/:deviceId/list', requireUser, async (req, res) => {
     const result = await requestFromDevice(device, 'fs.list', { path }, FS_REQUEST_TIMEOUT_MS);
     res.json(result);
   } catch (e) {
-    res.status(504).json({ error: e.message });
+    res.status(e.status || 504).json({ error: e.message });
   }
 });
 
@@ -106,7 +106,7 @@ router.get('/:deviceId/download', requireUser, async (req, res) => {
     );
     res.json({ ok: true, uploadTicket: ticket });
   } catch (e) {
-    res.status(504).json({ error: e.message });
+    res.status(e.status || 504).json({ error: e.message });
   }
 });
 
@@ -126,8 +126,16 @@ function requestFromDevice(device, type, data, timeoutMs) {
       reject(new Error(`Device timeout after ${timeoutMs}ms`));
     }, timeoutMs);
 
+    const sent = sendToDevice(String(device._id), { type, requestId, ...data });
+    if (!sent) {
+      clearTimeout(timer);
+      const err = new Error('Device is offline. Open the app on the phone and try again.');
+      err.status = 503;
+      reject(err);
+      return;
+    }
+
     pending.set(requestId, { resolve, reject, timer });
-    sendToDevice(String(device._id), { type, requestId, ...data });
 
     broadcastToUser(String(device.owner), {
       type: 'fs.request.sent',

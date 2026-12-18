@@ -54,7 +54,10 @@ function attachWebSocket(server) {
         const set = dashboardClients.get(ws.userId);
         if (set) set.delete(ws);
       } else if (ws.role === 'device' && ws.deviceId) {
-        deviceClients.delete(ws.deviceId);
+        // Only remove the map entry if it still points to this socket.
+        if (deviceClients.get(ws.deviceId) === ws) {
+          deviceClients.delete(ws.deviceId);
+        }
       }
     });
   });
@@ -75,7 +78,9 @@ function sendToDevice(deviceId, payload) {
   const ws = deviceClients.get(String(deviceId));
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(payload));
+    return true;
   }
+  return false;
 }
 
 function attachAudioWebSocket(server) {

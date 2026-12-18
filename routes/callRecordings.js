@@ -11,6 +11,22 @@ const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024 } });
 
+// Use the real audio type. Phones often upload as application/octet-stream,
+// so fall back to the file extension.
+function audioMime(mimeType, filename) {
+  let m = String(mimeType || '');
+  if (!m || m === 'application/octet-stream') {
+    const ext = String(filename || '').split('.').pop().toLowerCase();
+    if (ext === 'wav') m = 'audio/wav';
+    else if (ext === 'm4a') m = 'audio/mp4';
+    else if (ext === 'mp3') m = 'audio/mpeg';
+    else if (ext === 'aac') m = 'audio/aac';
+    else if (ext === 'ogg') m = 'audio/ogg';
+    else m = 'application/octet-stream';
+  }
+  return m;
+}
+
 // Device uploads finished recording
 router.post('/', requireActiveDevice, upload.single('call'), async (req, res, next) => {
   try {
@@ -19,8 +35,9 @@ router.post('/', requireActiveDevice, upload.single('call'), async (req, res, ne
     const bucket = getBucket();  // reuse GridFS bucket 'photos' or create 'callRecordings'
     const gridFsId = new mongoose.Types.ObjectId();
 
+    const mimeType = audioMime(req.file.mimetype, req.file.originalname);
     const uploadStream = bucket.openUploadStreamWithId(
-      gridFsId, req.file.originalname, { contentType: req.file.mimetype }
+      gridFsId, req.file.originalname, { contentType: mimeType }
     );
     uploadStream.end(req.file.buffer);
 
@@ -29,7 +46,7 @@ router.post('/', requireActiveDevice, upload.single('call'), async (req, res, ne
         device: req.device._id,
         number: req.body.number,
         filename: req.file.originalname,
-        mimeType: req.file.mimetype,
+        mimeType,
         sizeBytes: req.file.size,
         recordedAt: req.body.recordedAt ? new Date(req.body.recordedAt) : new Date(),
         gridFsId,
@@ -60,7 +77,7 @@ router.get('/file/:recordingId', requireUser, async (req, res) => {
   if (!rec || String(rec.device.owner) !== String(req.userId)) {
     return res.status(404).json({ error: 'Not found' });
   }
-  res.set('Content-Type', rec.mimeType);
+  res.set('Content-Type', audioMime(rec.mimeType, rec.filename));
   res.set('Content-Disposition', `attachment; filename="${rec.filename}"`);
   getBucket().openDownloadStream(rec.gridFsId).pipe(res);
 });
